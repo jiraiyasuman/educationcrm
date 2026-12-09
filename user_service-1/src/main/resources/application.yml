@@ -1,0 +1,254 @@
+server:
+  port: 8083
+
+spring:
+
+  application:
+    name: USERs-SERVICE
+
+  # ================= SECURITY =================
+
+  security:
+    oauth2:
+
+      # Incoming Keycloak access tokens
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8443/realms/master}
+          audiences:
+            - user-service
+
+      # Outgoing inter-service communication
+      client:
+        registration:
+          interservice:
+            provider: keycloak
+            client-id: user-service
+            client-secret: ${ADMIN_CLIENT_SECRET}
+            authorization-grant-type: client_credentials
+            client-authentication-method: client_secret_basic
+
+        provider:
+          keycloak:
+            issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8443/realms/master}
+            token-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8443/realms/master}/protocol/openid-connect/token
+
+  # ================= OPENFEIGN =================
+
+  cloud:
+    openfeign:
+      oauth2:
+        enabled: true
+        client-registration-id: interservice
+
+      client:
+        config:
+          default:
+            connect-timeout: 3000
+            read-timeout: 5000
+            logger-level: basic
+
+  # ================= REDIS =================
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:root}
+      database: ${REDIS_DATABASE:0}
+      timeout: 2s
+      connect-timeout: 2s
+
+      lettuce:
+        shutdown-timeout: 200ms
+
+  # ================= REDIS CACHE =================
+
+  cache:
+    type: redis
+    redis:
+      time-to-live: 10m
+      cache-null-values: false
+      use-key-prefix: true
+      key-prefix: "admin-service:cache:"
+
+  # ================= DATABASE =================
+
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/user_service_db}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:root}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 3
+      connection-timeout: 5000
+      idle-timeout: 600000
+      max-lifetime: 1000000
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+        jdbc:
+           batch_size: 30
+           time_size: UTC
+        order_inserts: true
+        order_updates: true
+        default_batch_fetch_size: 30
+        query:
+          fail_on_pagination_over_collection_fetch: true
+
+  # ================= AOP =================
+
+  aop:
+    auto: true
+    proxy-target-class: true
+
+  # ================= FILE UPLOAD =================
+
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 10MB
+
+
+# ================= CUSTOM CONFIGURATION =================
+
+app:
+
+  # Application JWT for administrator login
+  jwt:
+    issuer: educationcrm-auth
+    audience: educationcrm-api
+    secret: ${JWT_SECRET}
+    expiration: 900000
+
+  # Keycloak service authentication
+  security:
+    audience: admin-service
+    peer-role: SERVICE_USER
+
+  # Account locking configuration
+  account:
+    max-failed-attempts: 3
+    lock-duration-minutes: 10
+
+  # Token blacklisting configuration
+  blacklist:
+    key-prefix: "jwt:blacklist:"
+
+  # Redis cache configuration
+  cache:
+    base-ttl-seconds: 300
+    jitter-seconds: 60
+    early-refresh-seconds: 45
+    single-flight-timeout-seconds: 10
+
+  # File upload configuration
+  upload:
+    directory: ./uploads/courses
+    image-url: ${ADMIN_IMAGE_URL:http://localhost:8082/api/v1/admin/uploads/}
+
+  # AOP configuration
+  aop:
+    slow-method-threshold-ms: 1000
+
+
+# ================= EUREKA =================
+
+eureka:
+
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+
+    register-with-eureka: true
+    fetch-registry: true
+
+  instance:
+    prefer-ip-address: true
+    health-check-url-path: /actuator/health
+    status-page-url-path: /actuator/info
+
+
+# ================= ACTUATOR =================
+
+management:
+
+  endpoints:
+    web:
+      exposure:
+        include:
+          - health
+          - info
+          - prometheus
+          - metrics
+
+  endpoint:
+    health:
+      show-details: when-authorized
+
+      probes:
+        enabled: true
+
+      group:
+        readiness:
+          include:
+            - readinessState
+            - db
+            - redis
+
+        liveness:
+          include:
+            - livenessState
+
+  health:
+    eureka:
+      enabled: true
+
+    redis:
+      enabled: true
+
+    db:
+      enabled: true
+
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+  tracing:
+    sampling:
+      probability: 1.0
+
+  otlp:
+    tracing:
+      endpoint: ${OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+
+
+# ================= LOGGING =================
+
+logging:
+
+  level:
+    root: INFO
+
+    com.admin_service: DEBUG
+    com.admin_service.aspect: DEBUG
+    com.admin_service.config.security: DEBUG
+
+    org.springframework.security: INFO
+    org.springframework.security.oauth2: INFO
+    org.springframework.web: INFO
+
+    org.hibernate.SQL: INFO
+
+    org.springframework.cloud.netflix.eureka: INFO
+    org.springframework.cloud.openfeign: INFO
+
+    org.springframework.data.redis: INFO
